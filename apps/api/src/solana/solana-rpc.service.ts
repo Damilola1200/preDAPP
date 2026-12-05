@@ -6,7 +6,7 @@ const allowedMethods = new Set([
   'getHealth', 'getSlot', 'getVersion', 'getBlockHeight', 'getEpochInfo', 'getLatestBlockhash',
   'getBalance', 'getAccountInfo', 'getMultipleAccounts', 'getTokenAccountsByOwner',
   'getTokenAccountBalance', 'getSignatureStatuses', 'getTransaction', 'getProgramAccounts', 'getGenesisHash',
-  'getMinimumBalanceForRentExemption', 'getFeeForMessage', 'simulateTransaction',
+  'getMinimumBalanceForRentExemption', 'getFeeForMessage', 'simulateTransaction', 'getSignaturesForAddress',
 ]);
 const rpcRequest = z.object({ jsonrpc: z.literal('2.0'), id: z.union([z.string(), z.number()]), method: z.string(), params: z.union([z.array(z.unknown()), z.record(z.unknown())]).optional() });
 const healthTimeoutMs = 3_000;
@@ -28,7 +28,7 @@ export class SolanaRpcService {
   }
 
   publicConfig() {
-    return { network: this.network, configured: Boolean(this.httpUrl && this.wsUrl), rpcProxy: '/api/v1/solana/rpc', healthPath: '/api/v1/solana/rpc/health', transactionRelayEnabled: this.devnetTransactionsEnabled, executionEnabled: false };
+    return { network: this.network, configured: Boolean(this.httpUrl && this.wsUrl), rpcProxy: '/api/v1/solana/rpc', healthPath: '/api/v1/solana/rpc/health', transactionRelayEnabled: this.devnetTransactionsEnabled, executionEnabled: this.devnetTransactionsEnabled };
   }
 
   async health() {
