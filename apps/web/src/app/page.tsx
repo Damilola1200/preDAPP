@@ -29,7 +29,7 @@ export default function Home() {
           <Metric label="Opportunities" value="12" foot="3 with high confidence" positive />
         </section>
         <section className="content-grid">
-          <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Trending markets</h2><div className="panel-note">What people are predicting right now</div></div><a className="text-link" href="/markets">Explore all →</a></div><MarketList /><div className="footer-note">{process.env.NEXT_PUBLIC_DATA_MODE === "mock" ? "Illustrative mock data · No live venue connection" : "Read-only Polymarket data · One venue configured · Not tradeable here"}</div></div>
+          <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Trending markets</h2><div className="panel-note">What people are predicting right now</div></div><a className="text-link" href="/markets">Explore all →</a></div><MarketList /><div className="footer-note">Read-only public market data · Venue availability is shown above</div></div>
           <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
             <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Market momentum</h2><div className="panel-note">Illustrative probability · 7 days</div></div><span className="text-link">7D⌄</span></div><Chart /><div className="footer-note">Synthetic chart for layout preview</div></div>
             <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Cross-venue spreads</h2><div className="panel-note">Potential differences to review</div></div><a className="text-link" href="/arbitrage-opportunities">View all →</a></div>
