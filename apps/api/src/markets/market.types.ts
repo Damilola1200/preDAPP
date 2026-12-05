@@ -37,6 +37,7 @@ export interface AggregatedMarket {
   feesEnabled: boolean | null;
   feeSchedule: MarketFeeSchedule | null;
   sourceUpdatedAt: string | null;
+  createdAt?: string | null;
   observedAt: string;
   dataSource: 'gamma' | 'predict';
 }

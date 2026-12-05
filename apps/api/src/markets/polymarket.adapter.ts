@@ -93,7 +93,7 @@ export function normalizePolymarketEvents(events: unknown[], observedAt = new Da
         liquidity: numberValue(market.liquidity) ?? numberValue(market.liquidityClob) ?? numberValue(event.liquidity),
         feesEnabled: typeof market.feesEnabled === 'boolean' ? market.feesEnabled : null,
         feeSchedule,
-        sourceUpdatedAt: stringValue(market.updatedAt) ?? stringValue(event.updatedAt), observedAt, dataSource: 'gamma',
+        sourceUpdatedAt: stringValue(market.updatedAt) ?? stringValue(event.updatedAt), createdAt: stringValue(market.createdAt), observedAt, dataSource: 'gamma',
       });
     }
   }
