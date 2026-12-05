@@ -8,5 +8,5 @@ export function Providers({ children }: { children: React.ReactNode }) {
  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } }));
  const [wallets] = useState(() => []);
  // Use the server-side read-only RPC proxy. Provider credentials stay in the API environment.
- return <ConnectionProvider endpoint={`${apiBaseUrl}/api/v1/solana/rpc`}><WalletProvider wallets={wallets} autoConnect={false}><WalletModalProvider><QueryClientProvider client={client}>{children}</QueryClientProvider></WalletModalProvider></WalletProvider></ConnectionProvider>;
+ return <ConnectionProvider endpoint={`${apiBaseUrl}/api/v1/solana/rpc`}><WalletProvider wallets={wallets} autoConnect><WalletModalProvider><QueryClientProvider client={client}>{children}</QueryClientProvider></WalletModalProvider></WalletProvider></ConnectionProvider>;
 }
