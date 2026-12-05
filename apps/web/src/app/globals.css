@@ -361,3 +361,70 @@ html[data-theme=dark] .trade-guidance { border-color:#304351; background:#142432
 html[data-theme=dark] .trade-preview-footer { border-color:#304351; }
 @media(max-width:850px) { .trade-layout { grid-template-columns:1fr; } .trade-summary-column { display:grid; grid-template-columns:1fr 1fr; } }
 @media(max-width:560px) { .trade-intro { align-items:flex-start; flex-direction:column; } .trade-builder { padding:17px; } .trade-summary-column { display:flex; } .trade-market-snapshot { grid-template-columns:1fr 1fr; } .trade-preview-footer { align-items:flex-start; flex-direction:column; } }
+
+
+/* Keep application navigation fixed while the active page scrolls independently. */
+@media (min-width: 651px) {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    position: relative;
+    flex: 0 0 246px;
+    height: 100dvh;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .workspace {
+    height: 100dvh;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+}
+
+@media (max-width: 650px) {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .workspace {
+    height: 100dvh;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  body.mobile-nav-open .sidebar {
+    height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
