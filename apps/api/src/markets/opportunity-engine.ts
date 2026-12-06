@@ -13,42 +13,51 @@ export interface OpportunityCandidate {
   reasons: string[];
 }
 
-function selectedProbability(market: AggregatedMarket): number | null {
-  const yes = market.outcomes.find(outcome => outcome.name.toLocaleLowerCase() === 'yes') ?? market.outcomes[0];
-  return yes?.probability ?? null;
+function sourceProblems(venue: AggregatedMarket['venue'], sources: MarketSnapshot[], now: number): string[] {
+  const matching = sources.filter(source => source.venue === venue);
+  if (matching.length !== 1) return [`${venue}: source snapshot is missing or ambiguous.`];
+  const source = matching[0]!;
+  const fetchedAt = Date.parse(source.fetchedAt);
+  const expiresAt = Date.parse(source.expiresAt);
+  const problems: string[] = [];
+  if (source.stale || source.error) problems.push(`${venue}: source is stale or unavailable.`);
+  if (!Number.isFinite(fetchedAt) || !Number.isFinite(expiresAt) || fetchedAt > now || expiresAt <= now || expiresAt <= fetchedAt) {
+    problems.push(`${venue}: source freshness cannot be verified.`);
+  }
+  return problems;
 }
 
-/** Statistical discrepancies are surfaced only for probable/exact pairs; executable status stays off until two real execution routes exist. */
+/** Heuristic matches are review candidates only; no approved outcome mappings or comparable environments exist yet. */
 export function buildOpportunityReport(leftMarkets: AggregatedMarket[], rightMarkets: AggregatedMarket[], sources: MarketSnapshot[] = []) {
+  const now = Date.now();
+  const availabilityReasons = [
+    'Comparisons are disabled: reviewed market and outcome mappings are not available.',
+    'Polymarket and PREDICT Devnet do not have verified comparable economic environments.',
+    ...sourceProblems('polymarket', sources, now),
+    ...sourceProblems('predict', sources, now),
+  ];
   const candidates: OpportunityCandidate[] = [];
   for (const left of leftMarkets) for (const right of rightMarkets) {
     if (left.venue === right.venue) continue;
     const match = compareMarkets(left, right);
     if (match.classification === 'non-equivalent') continue;
-    const leftProbability = selectedProbability(left);
-    const rightProbability = selectedProbability(right);
-    const probabilityDifference = leftProbability === null || rightProbability === null ? null : Math.abs(leftProbability - rightProbability);
-    const enoughDiscrepancy = probabilityDifference !== null && probabilityDifference >= 0.02;
-    const statisticallyComparable = ['exact-equivalent', 'probable-equivalent'].includes(match.classification);
-    const status: OpportunityStatus = statisticallyComparable && enoughDiscrepancy ? 'statistical' : 'suppressed';
-    const reasons = [...match.reasons];
-    if (!enoughDiscrepancy) reasons.push(probabilityDifference === null ? 'Comparable probabilities are unavailable.' : 'Probability difference is below the 2 percentage point display threshold.');
-    if (status === 'statistical') reasons.push('This is a statistical comparison only; venue fees, live executable quotes, settlement risk, and atomicity are not verified.');
+    const matchReasons = match.classification === 'similar-but-different' ? match.reasons : ['Automated classification only; equivalence is not reviewed or verified.'];
+    const reasons = [...availabilityReasons, ...matchReasons];
+    if (!left.active || left.closed || !right.active || right.closed) reasons.push('At least one market is inactive or closed.');
     candidates.push({
-      left: { venue: left.venueName, marketId: left.id, question: left.question, probability: leftProbability, liquidity: left.liquidity },
-      right: { venue: right.venueName, marketId: right.id, question: right.question, probability: rightProbability, liquidity: right.liquidity },
-      classification: match.classification, confidence: match.confidence, probabilityDifference, status, executable: false, reasons,
+      left: { venue: left.venueName, marketId: left.id, question: left.question, probability: null, liquidity: null },
+      right: { venue: right.venueName, marketId: right.id, question: right.question, probability: null, liquidity: null },
+      classification: match.classification, confidence: match.confidence, probabilityDifference: null, status: 'suppressed', executable: false, reasons,
     });
   }
-  const opportunities = candidates.filter(candidate => candidate.status === 'statistical').slice(0, 100);
-  const suppressed = candidates.filter(candidate => candidate.status === 'suppressed').slice(0, 100);
   return {
-    generatedAt: new Date().toISOString(),
-    opportunities,
-    suppressed,
-    counts: { statistical: opportunities.length, potentialExecutable: 0, verifiedExecutable: 0, suppressed: candidates.filter(candidate => candidate.status === 'suppressed').length },
+    generatedAt: new Date(now).toISOString(),
+    opportunities: [] as OpportunityCandidate[],
+    suppressed: candidates.slice(0, 100),
+    counts: { statistical: 0, potentialExecutable: 0, verifiedExecutable: 0, suppressed: candidates.length },
     executableOpportunitiesEnabled: false,
+    availabilityReasons,
     sources: sources.map(({ venue, venueName, fetchedAt, stale, error }) => ({ venue, venueName, fetchedAt, stale, error })),
-    notice: 'No opportunity is a guaranteed profit. Executable opportunities are disabled until equivalent settlement rules, live two-sided quotes, fees, liquidity, supported execution, and reconciliation are validated.',
+    notice: 'Comparison candidates are unreviewed and are not opportunities. Cross-venue prices, settlement terms, execution routes, and costs have not been verified.',
   };
 }

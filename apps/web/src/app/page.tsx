@@ -1,5 +1,4 @@
 import { MarketList } from "@/components/market-list";
-import { mockOpportunities } from "@/lib/mock-markets";
 
 function Chart() {
   return <div className="chart-wrap">
@@ -26,15 +25,14 @@ export default function Home() {
           <Metric label="Markets tracked" value="1,284" foot="Across 6 categories" />
           <Metric label="24h volume" value="$8.42M" foot="↑ 12.8% vs. yesterday" positive />
           <Metric label="Open interest" value="$24.6M" foot="Across connected venues" />
-          <Metric label="Opportunities" value="12" foot="3 with high confidence" positive />
+          <Metric label="Opportunities" value="Unavailable" foot="Cross-venue comparisons disabled" />
         </section>
         <section className="content-grid">
           <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Trending markets</h2><div className="panel-note">What people are predicting right now</div></div><a className="text-link" href="/markets">Explore all →</a></div><MarketList /><div className="footer-note">Read-only public market data · Venue availability is shown above</div></div>
           <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
             <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Market momentum</h2><div className="panel-note">Illustrative probability · 7 days</div></div><span className="text-link">7D⌄</span></div><Chart /><div className="footer-note">Synthetic chart for layout preview</div></div>
-            <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Cross-venue spreads</h2><div className="panel-note">Potential differences to review</div></div><a className="text-link" href="/arbitrage-opportunities">View all →</a></div>
-              {mockOpportunities.map(opportunity => <article className="opportunity" key={opportunity.title}><div className="opp-row"><span className="opp-name">{opportunity.title}</span><span className="spread">{opportunity.spread}</span></div><div className="venue-pair">{opportunity.venues}</div><div className="opp-foot"><span>{opportunity.depth}</span><span className="confidence">{opportunity.confidence}</span></div></article>)}
-              <div className="footer-note">Statistical mock comparisons · Not executable opportunities</div>
+            <div className="panel"><div className="panel-head"><div><h2 className="panel-title">Cross-venue comparisons</h2><div className="panel-note">Data unavailable</div></div><a className="text-link" href="/arbitrage-opportunities">Learn more →</a></div>
+              <div className="empty-row">Comparisons are disabled until market outcomes and economic environments can be verified.</div>
             </div>
           </div>
         </section>
