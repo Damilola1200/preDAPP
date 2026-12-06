@@ -292,6 +292,33 @@ html[data-theme=dark] .source-badge.mock { background: #3a301b; color: #e8ca82; 
 
 
 /* Guided trade flow */
+.trade-system-intro { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:10px 0 14px; padding:15px 18px; border:1px solid #dce8ed; border-radius:12px; background:#f7fafb; }
+.trade-system-intro .eyebrow { margin:0 0 5px; }
+.trade-system-intro h2 { margin:0; color:#1b3040; font-size:16px; letter-spacing:-.02em; }
+.trade-system-intro p:not(.eyebrow) { margin:5px 0 0; color:#718391; font-size:11px; line-height:1.5; }
+.trade-system-b { margin:28px 0 14px; border-color:#d8e9e5; background:#f0f8f6; }
+.trade-budget-estimate { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 0 0; padding:11px 13px; border:1px solid #e0e9ed; border-radius:9px; background:#f8fafb; color:#526574; font-size:11px; }
+
+.trade-budget-estimate b { color:#263b4b; text-align:right; }
+.trade-budget-unspent { flex-basis:100%; color:#a36e38; font-size:10px; }
+.trade-info-term abbr { display:inline-grid; place-items:center; width:15px; height:15px; margin-left:2px; border:1px solid #aab8c1; border-radius:50%; color:#526574; font-size:9px; font-weight:700; text-decoration:none; cursor:help; }
+.trade-info-term abbr:focus-visible { outline:2px solid #087f70; outline-offset:2px; }
+.trade-estimate-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.trade-estimate-grid>div { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.trade-estimate-grid>div>span { color:#718391; font-size:10px; }
+.trade-estimate-grid>div>b { color:#263b4b; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.trade-liquidity-warning { padding:12px 14px; border:1px solid #ead7aa; border-radius:9px; background:#fff8e8; color:#72592b; font-size:11px; line-height:1.55; }
+.trade-liquidity-warning b { display:block; margin-bottom:3px; }
+html[data-theme=dark] .trade-system-intro,html[data-theme=dark] .trade-budget-estimate { border-color:#304351; background:#142432; }
+html[data-theme=dark] .trade-system-intro h2,html[data-theme=dark] .trade-budget-estimate b,html[data-theme=dark] .trade-estimate-grid>div>b { color:#e2ebf1; }
+html[data-theme=dark] .trade-system-intro p:not(.eyebrow),html[data-theme=dark] .trade-estimate-grid>div>span { color:#aab7c3; }
+html[data-theme=dark] .trade-system-b { border-color:#28574f; background:#15352f; }
+html[data-theme=dark] .trade-info-term abbr { border-color:#748b98; color:#d5e0e8; }
+html[data-theme=dark] .trade-budget-unspent { color:#e6b7a3; }
+html[data-theme=dark] .trade-liquidity-warning { border-color:#66542c; background:#2c2619; color:#e4ce9b; }
+@media(max-width:900px) { .trade-estimate-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .trade-system-intro { align-items:flex-start; flex-direction:column; } .trade-estimate-grid { grid-template-columns:1fr; } .trade-budget-estimate { align-items:flex-start; flex-direction:column; } .trade-budget-estimate b { text-align:left; } }
+
 .trade-experience { max-width: 1240px; }
 .trade-intro { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:4px; }
 .trade-mode-pill { display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid #d8e9e5; border-radius:999px; background:#f0f8f6; color:#39786e; font-size:11px; font-weight:700; white-space:nowrap; }
