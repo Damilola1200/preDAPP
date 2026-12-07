@@ -1,8 +1,10 @@
 "use client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { apiBaseUrl } from "@/lib/api-url";
 import { estimateSharesForBudget } from "@/lib/trade-quote-estimate";
+import { selectMarketById } from "@/lib/market-selection";
 
 type Outcome = { name: string; probability: number | null; bids: { price: number; size: number }[]; asks: { price: number; size: number }[]; bookLevelsObservedAt: string | null };
 type Market = { id: string; question: string; venueName: string; outcomes: Outcome[] };
@@ -12,10 +14,12 @@ const api = apiBaseUrl;
 const money = (value: number | null) => value === null ? "Data unavailable" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value);
 
 export function TradePage() {
- const [marketId, setMarketId] = useState(""); const [outcomeIndex, setOutcomeIndex] = useState(0); const [side, setSide] = useState<"BUY" | "SELL">("BUY"); const [tradeAmount, setTradeAmount] = useState("10");
+ const searchParams = useSearchParams();
+ const requestedMarket = searchParams.get("venue") === "polymarket" ? searchParams.get("market") : null;
+ const [marketId, setMarketId] = useState(requestedMarket ? requestedMarket.slice(0, 257) : ""); const [outcomeIndex, setOutcomeIndex] = useState(0); const [side, setSide] = useState<"BUY" | "SELL">("BUY"); const [tradeAmount, setTradeAmount] = useState("10");
  const marketsQuery = useQuery({ queryKey: ["trade-markets", "polymarket"], queryFn: async () => { const response = await fetch(`${api}/api/v1/markets?venue=polymarket`); if (!response.ok) throw new Error("Live market data is unavailable."); return response.json() as Promise<Snapshot>; }, staleTime: 15_000, refetchInterval: 30_000 });
  const markets = marketsQuery.data?.markets ?? [];
- const selectedMarket = useMemo(() => markets.find(m => m.id === marketId) ?? markets[0], [markets, marketId]);
+ const selectedMarket = useMemo(() => selectMarketById(markets, marketId, market => market.id), [markets, marketId]);
  const selectedIndex = selectedMarket ? Math.min(outcomeIndex, Math.max(0, selectedMarket.outcomes.length - 1)) : 0;
  const selectedOutcome = selectedMarket?.outcomes[selectedIndex];
  const numericTradeAmount = Number(tradeAmount);
@@ -47,7 +51,8 @@ export function TradePage() {
        {marketsQuery.isPending && <div className="empty-row" role="status">Loading live markets…</div>}
        {marketsQuery.isError && <div className="empty-row source-badge error" role="alert">{marketsQuery.error.message}<button type="button" className="retry-button" onClick={() => marketsQuery.refetch()} disabled={marketsQuery.isFetching}>Retry markets</button></div>}
        {!marketsQuery.isPending && !marketsQuery.isError && markets.length === 0 && <div className="empty-row">No live markets are currently available.</div>}
-       {selectedMarket && <label className="trade-field">Market<select value={selectedMarket.id} onChange={event => { setMarketId(event.target.value); setOutcomeIndex(0); resetQuote(); }}>{markets.map(m => <option key={m.id} value={m.id}>{m.question}</option>)}</select></label>}
+       {markets.length > 0 && <label className="trade-field">Market<select value={selectedMarket?.id ?? ""} onChange={event => { setMarketId(event.target.value); setOutcomeIndex(0); resetQuote(); }}>{!selectedMarket && <option value="" disabled>Selected market unavailable — choose another</option>}{markets.map(m => <option key={m.id} value={m.id}>{m.question}</option>)}</select></label>}
+       {marketId && !selectedMarket && !marketsQuery.isPending && <p className="market-warning" role="status">The selected Polymarket market is unavailable in this snapshot. Choose another market to continue.</p>}
        {selectedMarket && <>
          <div className="trade-divider" />
          <div className="trade-step"><span>2</span><div><b>Select an outcome</b><small>Choose a visible outcome price to plan a BUY</small></div></div>
