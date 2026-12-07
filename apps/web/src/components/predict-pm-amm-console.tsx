@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PREDICT_DEVNET_COLLATERAL_MINT, PREDICT_PROGRAM_ID } from "@/lib/predict-constants";
-import { minimumOutputFromSimulation, predictMarketMetrics, simulationAccountInstructions } from "@/lib/predict-pm-amm";
+import { isWithinPredictSwapCap, minimumOutputFromSimulation, predictMarketMetrics, predictSwapDirection, simulationAccountInstructions } from "@/lib/predict-pm-amm";
 import { apiBaseUrl } from "@/lib/api-url";
 import { WalletConnectButton } from "@/components/wallet-connect-button";
 import { selectMarketById } from "@/lib/market-selection";
@@ -18,7 +18,7 @@ import { selectMarketById } from "@/lib/market-selection";
 type Mode = "trade" | "liquidity" | "analytics";
 type AccountRow = { publicKey: PublicKey; account: MarketAccount };
 type RpcHealth = { network: "devnet" | "mainnet"; configured: boolean; http: string; websocket: string; devnetVerified?: boolean; transactionRelayEnabled?: boolean };
-type RiskQuote = { market: string; side: "yes" | "no"; amount: number; slippageBps: number; minimumOutputRaw: number; expectedOutput: number; feeUsdc: number; createdAt: number };
+type RiskQuote = { market: string; action: "buy" | "sell"; side: "yes" | "no"; amount: number; slippageBps: number; minimumOutputRaw: number; expectedOutput: number; feeUsdc: number; createdAt: number };
 
 function tokenAmount(data: Uint8Array | string[]) {
  const bytes = data instanceof Uint8Array ? data : Uint8Array.from(atob(data[0] ?? ""), character => character.charCodeAt(0));
@@ -26,7 +26,7 @@ function tokenAmount(data: Uint8Array | string[]) {
  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(64, true);
 }
 
-async function simulateBuyOutput(client: PmAmmClient, connection: ReturnType<typeof useConnection>["connection"], market: AccountRow, side: "yes" | "no", amountRaw: number, payer: PublicKey) {
+async function simulateSwapOutput(client: PmAmmClient, connection: ReturnType<typeof useConnection>["connection"], market: AccountRow, action: "buy" | "sell", side: "yes" | "no", amountRaw: number, payer: PublicKey) {
  const marketKey = market.publicKey;
  const usdcAta = await getAssociatedTokenAddress(collateralMint, payer);
  const yesAta = await getAssociatedTokenAddress(market.account.yesMint, payer);
@@ -36,7 +36,9 @@ async function simulateBuyOutput(client: PmAmmClient, connection: ReturnType<typ
  const daoAta = await getAssociatedTokenAddress(collateralMint, PROTOCOL_DAO, true);
  const accounts = [usdcAta, yesAta, noAta, creatorAta, daoAta];
  const infos = await Promise.all(accounts.map(address => connection.getAccountInfo(address)));
- const preInfo = side === "yes" ? infos[1] : infos[2];
+ const outputAta = action === "buy" ? side === "yes" ? yesAta : noAta : usdcAta;
+ const outputIndex = action === "buy" ? side === "yes" ? 1 : 2 : 0;
+ const preInfo = infos[outputIndex];
  const pre = preInfo ? tokenAmount(preInfo.data) : 0n;
  const ataIxs = simulationAccountInstructions(payer, accounts.map((address, index) => ({
    address,
@@ -44,16 +46,16 @@ async function simulateBuyOutput(client: PmAmmClient, connection: ReturnType<typ
    mint: index === 1 ? market.account.yesMint : index === 2 ? market.account.noMint : collateralMint,
    exists: Boolean(infos[index]),
  })));
- const direction: SwapDirection = side === "yes" ? "usdcToYes" : "usdcToNo";
+ const direction: SwapDirection = predictSwapDirection(action, side);
  const swapIx = await client.ix.swap({ signer: payer, market: marketKey, direction, amountIn: amountRaw, minOutput: 0, creatorAuthority: creator, collateralMint });
  const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ataIxs, swapIx);
  tx.feePayer = payer;
- const simulation = await connection.simulateTransaction(tx, undefined, [side === "yes" ? yesAta : noAta]);
+ const simulation = await connection.simulateTransaction(tx, undefined, [outputAta]);
  if (simulation.value.err) throw new Error(simulation.value.logs?.slice(-3).join(" ") || "Devnet could not simulate this swap.");
  const resultAccount = simulation.value.accounts?.[0];
- if (!resultAccount) throw new Error("Devnet did not return the simulated outcome token balance.");
+ if (!resultAccount) throw new Error("Devnet did not return the simulated swap output balance.");
  const post = tokenAmount(resultAccount.data);
- if (post < pre) throw new Error("Devnet simulation returned an invalid outcome token balance.");
+ if (post < pre) throw new Error("Devnet simulation returned an invalid swap output balance.");
  const output = post - pre;
  if (output <= 0n || output > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Devnet did not produce a safe, positive swap quote.");
  return Number(output);
@@ -71,6 +73,7 @@ export function PredictPmAmmConsole({ mode }: { mode: Mode }) {
  const searchParams = useSearchParams();
  const requestedMarket = mode === "trade" && searchParams.get("venue") === "predict" ? searchParams.get("market") : null;
  const [marketAddress, setMarketAddress] = useState(requestedMarket ? requestedMarket.slice(0, 257) : "");
+ const [tradeAction, setTradeAction] = useState<"buy" | "sell">("buy");
  const [buySide, setBuySide] = useState<"yes" | "no">("yes");
  const [buyAmount, setBuyAmount] = useState("2");
  const [maxSpend, setMaxSpend] = useState("10");
@@ -107,9 +110,9 @@ export function PredictPmAmmConsole({ mode }: { mode: Mode }) {
  const lp = useQuery({ queryKey: ["predict-lp-position", selectedId, anchorWallet?.publicKey.toBase58()], enabled: Boolean(client && selected && anchorWallet), queryFn: async () => client!.fetchLpPosition(selected!.publicKey, anchorWallet!.publicKey), staleTime: 15_000, refetchInterval: 30_000 });
  const accountName = (account: MarketAccount) => decodeName(account.name).trim() || `PREDICT #${account.marketId.toString()}`;
  const limits = { maxSpend: Number(maxSpend), amount: Number(buyAmount), slip: Number(slippageBps) };
- const amountValid = Number.isFinite(limits.amount) && limits.amount > 0 && limits.amount <= limits.maxSpend && limits.amount <= 100;
+ const amountValid = Number.isFinite(limits.amount) && limits.amount > 0 && limits.amount <= 100 && (tradeAction === "sell" || limits.amount <= limits.maxSpend);
  const maxSpendValid = Number.isFinite(limits.maxSpend) && limits.maxSpend >= 0.1 && limits.maxSpend <= 100;
- const quoteCurrent = Boolean(quote && quote.market === selectedId && quote.side === buySide && quote.amount === limits.amount && quote.slippageBps === limits.slip && clockNow - quote.createdAt <= 15_000);
+ const quoteCurrent = Boolean(quote && quote.market === selectedId && quote.action === tradeAction && quote.side === buySide && quote.amount === limits.amount && quote.slippageBps === limits.slip && clockNow - quote.createdAt <= 15_000);
 
  useEffect(() => { setPaused(window.localStorage.getItem("predict-devnet-paused") !== "false"); }, []);
  useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 1_000); return () => window.clearInterval(timer); }, []);
@@ -121,7 +124,7 @@ export function PredictPmAmmConsole({ mode }: { mode: Mode }) {
      return [...previous, { at: now, p: metrics.priceYes! }].slice(-60);
    });
  }, [mode, metrics?.priceYes, markets.dataUpdatedAt]);
- useEffect(() => { setQuote(null); }, [selectedId, buySide, buyAmount, slippageBps]);
+ useEffect(() => { setQuote(null); }, [selectedId, tradeAction, buySide, buyAmount, slippageBps]);
 
  async function transact(label: string, action: () => Promise<string>) {
    if (!canRelay) { setNotice({ kind: "error", text: "Devnet transaction relay is disabled. Verify the Devnet RPC, enable SOLANA_DEVNET_TRANSACTIONS, and unpause the risk control." }); return; }
@@ -144,25 +147,33 @@ export function PredictPmAmmConsole({ mode }: { mode: Mode }) {
      const fresh = await client.fetchMarket(selected.publicKey);
      if (!fresh) throw new Error("The selected market is no longer available.");
      const amountRaw = Math.floor(limits.amount * 1_000_000);
-     const expectedOutputRaw = await simulateBuyOutput(client, connection, { publicKey: selected.publicKey, account: fresh }, buySide, amountRaw, anchorWallet!.publicKey);
+     const expectedOutputRaw = await simulateSwapOutput(client, connection, { publicKey: selected.publicKey, account: fresh }, tradeAction, buySide, amountRaw, anchorWallet.publicKey);
+     const expectedOutput = expectedOutputRaw / 1_000_000;
+     if (!isWithinPredictSwapCap(tradeAction, limits.amount, expectedOutput, limits.maxSpend)) throw new Error("This swap exceeds the per-action USDC cap. Reduce the amount or adjust the cap.");
      const minimumOutputRaw = minimumOutputFromSimulation(expectedOutputRaw, limits.slip);
      if (minimumOutputRaw === null) throw new Error("A safe minimum output could not be calculated for this market state.");
-     setQuote({ market: selectedId, side: buySide, amount: limits.amount, slippageBps: limits.slip,
-       minimumOutputRaw, expectedOutput: expectedOutputRaw / 1_000_000, feeUsdc: limits.amount * SWAP_FEE_BPS / 10_000, createdAt: Date.now() });
-     setNotice({ kind: "info", text: "Devnet transaction simulation ready for 15 seconds. It is an estimate; the on-chain minimum output enforces your selected limit." });
+     const feeUsdc = tradeAction === "buy" ? limits.amount * SWAP_FEE_BPS / 10_000 : expectedOutput * SWAP_FEE_BPS / (10_000 - SWAP_FEE_BPS);
+     setQuote({ market: selectedId, action: tradeAction, side: buySide, amount: limits.amount, slippageBps: limits.slip,
+       minimumOutputRaw, expectedOutput, feeUsdc, createdAt: Date.now() });
+     setNotice({ kind: "info", text: `Devnet ${tradeAction} simulation ready for 15 seconds. It is an estimate; the on-chain minimum output enforces your selected limit.` });
    } catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "Could not refresh the quote." }); }
  }
 
- function submitBuy() {
-   if (!client || !selected || !quoteCurrent || !metrics?.isOpen || !maxSpendValid || quote!.amount > limits.maxSpend) return;
+ function submitSwap() {
+   if (!client || !selected || !quoteCurrent || !metrics?.isOpen || !maxSpendValid || !isWithinPredictSwapCap(quote!.action, quote!.amount, quote!.expectedOutput, limits.maxSpend)) return;
    const market = selected.publicKey; const amountMicro = Math.floor(quote!.amount * 1_000_000); const minOut = quote!.minimumOutputRaw;
    const reviewed = quote!;
-   return transact(`Buy ${reviewed.side.toUpperCase()} with ${usd(reviewed.amount)}`, async () => {
+   const direction = predictSwapDirection(reviewed.action, reviewed.side);
+   const label = reviewed.action === "buy"
+     ? `Buy ${reviewed.side.toUpperCase()} with ${usd(reviewed.amount)}`
+     : `Sell ${reviewed.amount.toFixed(6)} ${reviewed.side.toUpperCase()} shares`;
+   return transact(label, async () => {
      const fresh = await client.fetchMarket(market);
      if (!fresh || fresh.resolved || fresh.endTs.toNumber() <= Math.floor(Date.now() / 1000)) throw new Error("Market changed or expired. Refresh the quote before signing.");
-     const currentOutput = await simulateBuyOutput(client, connection, { publicKey: market, account: fresh }, reviewed.side, amountMicro, anchorWallet!.publicKey);
+     const currentOutput = await simulateSwapOutput(client, connection, { publicKey: market, account: fresh }, reviewed.action, reviewed.side, amountMicro, anchorWallet!.publicKey);
+     if (!isWithinPredictSwapCap(reviewed.action, reviewed.amount, currentOutput / 1_000_000, limits.maxSpend)) throw new Error("The fresh swap simulation exceeds the per-action USDC cap. Review a new quote before signing.");
      if (currentOutput < minOut) throw new Error("The fresh simulation no longer meets your reviewed minimum output. Refresh the quote before signing.");
-     return client.send.swap(market, reviewed.side === "yes" ? "usdcToYes" : "usdcToNo", amountMicro, minOut);
+     return client.send.swap(market, direction, amountMicro, minOut);
    });
  }
 
@@ -200,13 +211,13 @@ export function PredictPmAmmConsole({ mode }: { mode: Mode }) {
    <p className="sub">Official PREDICT PM-AMM SDK. Wallet-signed Devnet actions only; nothing submits automatically.</p>
    <section className="predict-risk-banner"><b>Protocol risk disclosure</b><span>PREDICT documents centralized market resolution, a single-key upgrade authority, no independent audit, and multi-outcome price drift. Use Devnet test assets only. The protocol is not audited or risk-free.</span></section>
    <section className="panel predict-control"><div><h2 className="panel-title">Network, wallet, and risk gate</h2><div className="panel-note">RPC health is checked server-side; signed transaction relay is off by default.</div></div><div className="predict-control-row"><WalletConnectButton /><label className="predict-pause"><input type="checkbox" checked={paused} onChange={event => { setPaused(event.target.checked); window.localStorage.setItem("predict-devnet-paused", event.target.checked ? "true" : "false"); }} /> Emergency stop: pause PREDICT transactions</label><span className={`source-badge ${networkReady ? "live" : rpc.isPending ? "mock" : "error"}`}>{rpc.data?.network ?? "RPC"} · {networkReady ? "DEVNET VERIFIED" : rpc.isPending ? "CHECKING RPC…" : rpc.data?.http === "not-configured" || !rpc.data ? "RPC NOT READY" : "DEVNET NOT VERIFIED"}</span><span className={`source-badge ${canRelay ? "live" : "mock"}`}>{canRelay ? "SIGNED DEVNET RELAY ENABLED" : "TRANSACTIONS PAUSED"}</span></div>
-     <div className="predict-risk-limits"><label>Per-action Devnet spend cap (max $100)<input type="number" min="0.1" max="100" step="0.1" value={maxSpend} onChange={event => setMaxSpend(event.target.value)} /></label><span>Swap slippage cap: 300 bps (3%). Each swap preview expires after 15 seconds and is rechecked before wallet signing.</span></div>
+     <div className="predict-risk-limits"><label>Per-action Devnet cap (max $100)<input type="number" min="0.1" max="100" step="0.1" value={maxSpend} onChange={event => setMaxSpend(event.target.value)} /></label><span>Swap slippage cap: 300 bps (3%). Each swap preview expires after 15 seconds and is rechecked before wallet signing.</span></div>
      {rpc.isError && <p className="market-warning">{rpc.error.message}</p>}{rpc.data && <p className="panel-note">HTTP {rpc.data.http} · WebSocket {rpc.data.websocket} · relay {rpc.data.transactionRelayEnabled ? "enabled" : "disabled"}</p>}
      {!networkReady && rpc.isPending && <p className="panel-note" role="status">Checking the configured RPC and verifying the Devnet genesis hash before loading markets or accepting signed transaction relay…</p>}{!networkReady && !rpc.isPending && <p className="panel-note">Add the Devnet HTTP and WebSocket URLs to the API environment. The integration verifies the Devnet genesis hash before loading markets or accepting signed transaction relay.</p>}
    </section>
    {mode === "trade" && <section className="panel predict-operation-grid">
      <div className="predict-operation"><h2 className="panel-title">Create a binary market</h2><p className="panel-note">Your wallet becomes the market resolver. Resolution is centralized by the protocol design.</p><label>Question (64 bytes max)<input value={createName} maxLength={64} onChange={event => setCreateName(event.target.value)} placeholder="Will …?" /></label><div className="predict-form-row"><label>Duration (days)<input type="number" min="0.21" max="3650" value={createDays} onChange={event => setCreateDays(event.target.value)} /></label><label>Initial YES price (bps)<input type="number" min="100" max="9900" step="100" value={createPrice} onChange={event => setCreatePrice(event.target.value)} /></label><label>Initial liquidity (mUSDC)<input type="number" min="0.1" max={Math.min(100, maxSpendValid ? limits.maxSpend : 0)} step="0.1" value={createDeposit} onChange={event => setCreateDeposit(event.target.value)} /></label></div><button className="simulate-button" disabled={!canRelay || pending || !createName.trim() || !maxSpendValid} onClick={createMarket}>Review and sign market creation</button></div>
-     <div className="predict-operation" id="predict-buy"><h2 className="panel-title">Buy YES / NO</h2><p className="panel-note">The exact-output estimate comes from an unsigned Devnet transaction simulation. A 2% fee applies to the USDC input. Execution is not guaranteed.</p><label>Market<select value={selectedId} onChange={event => setMarketAddress(event.target.value)}>{!selected && <option value="" disabled>Selected market unavailable — choose another</option>}{marketRows.map(row => <option key={row.publicKey.toBase58()} value={row.publicKey.toBase58()}>{accountName(row.account)}</option>)}</select></label>{marketAddress && !selected && !markets.isPending && <p className="market-warning" role="status">The selected PREDICT market is unavailable. Choose another market before preparing a quote.</p>}<div className="predict-form-row"><label>Outcome<select value={buySide} onChange={event => setBuySide(event.target.value as "yes" | "no")}><option value="yes">Buy YES</option><option value="no">Buy NO</option></select></label><label>USDC input<input type="number" min="0.01" max={maxSpendValid ? limits.maxSpend : 0} step="0.01" value={buyAmount} onChange={event => setBuyAmount(event.target.value)} /></label><label>Slippage<select value={slippageBps} onChange={event => setSlippageBps(event.target.value)}><option value="50">0.5%</option><option value="100">1%</option><option value="200">2%</option><option value="300">3%</option></select></label></div><button className="retry-button" disabled={!anchorWallet || !client || !selected || !metrics?.isOpen || !amountValid || !maxSpendValid || Number(slippageBps) > 300 || markets.isFetching} onClick={() => void prepareQuote()}>{markets.isFetching ? "Refreshing markets…" : "Simulate exact quote"}</button>{quote && <div className="predict-quote"><span>Simulated output: <b>{quote.expectedOutput.toFixed(4)} {quote.side.toUpperCase()}</b></span><span>PREDICT swap fee estimate: {usd(quote.feeUsdc)}</span><span>Minimum output at {quote.slippageBps} bps: {(quote.minimumOutputRaw / 1_000_000).toFixed(4)} tokens</span><span>Simulation quote expires in 15 seconds; market state is simulated again before wallet signing.</span><section className="predict-review-summary" aria-label="Transaction review before signing"><h3 className="panel-title">Review before signing</h3><div className="predict-metric-grid"><div><span>Market</span><b>{marketRows.find(row => row.publicKey.toBase58() === quote.market)?.account ? accountName(marketRows.find(row => row.publicKey.toBase58() === quote.market)!.account) : quote.market}</b></div><div><span>Side</span><b>{quote.side.toUpperCase()}</b></div><div><span>Amount</span><b>{usd(quote.amount)}</b></div><div><span>Spend cap</span><b>{usd(limits.maxSpend)}</b></div><div><span>Slippage</span><b>{(quote.slippageBps / 100).toFixed(2)}%</b></div><div><span>Minimum output</span><b>{(quote.minimumOutputRaw / 1_000_000).toFixed(4)} {quote.side.toUpperCase()}</b></div></div><p className="panel-note">{quoteCurrent ? `Quote expires in ${Math.max(0, Math.ceil((15_000 - (clockNow - quote.createdAt)) / 1_000))} seconds.` : "Quote expired or changed. Simulate a fresh quote before signing."}</p></section><button className="simulate-button" disabled={!canRelay || pending || !quoteCurrent || !metrics?.isOpen} onClick={() => void submitBuy()}>Review and sign Devnet swap</button></div>}</div>
+     <div className="predict-operation" id="predict-buy"><h2 className="panel-title">Buy or sell YES / NO</h2><p className="panel-note">Quotes come from an unsigned Devnet transaction simulation. Every swap has a 2% fee on the USDC leg; execution is not guaranteed.</p><label>Market<select value={selectedId} onChange={event => setMarketAddress(event.target.value)}>{!selected && <option value="" disabled>Selected market unavailable — choose another</option>}{marketRows.map(row => <option key={row.publicKey.toBase58()} value={row.publicKey.toBase58()}>{accountName(row.account)}</option>)}</select></label>{marketAddress && !selected && !markets.isPending && <p className="market-warning" role="status">The selected PREDICT market is unavailable. Choose another market before preparing a quote.</p>}<div className="predict-form-row"><label>Action<select value={tradeAction} onChange={event => setTradeAction(event.target.value as "buy" | "sell")}><option value="buy">Buy</option><option value="sell">Sell</option></select></label><label>Outcome<select value={buySide} onChange={event => setBuySide(event.target.value as "yes" | "no")}><option value="yes">{tradeAction === "buy" ? "Buy YES" : "Sell YES"}</option><option value="no">{tradeAction === "buy" ? "Buy NO" : "Sell NO"}</option></select></label><label>{tradeAction === "buy" ? "USDC input" : `${buySide.toUpperCase()} shares to sell`}<input type="number" min="0.01" max={tradeAction === "buy" && maxSpendValid ? limits.maxSpend : 100} step="0.01" value={buyAmount} onChange={event => setBuyAmount(event.target.value)} /></label><label>Slippage<select value={slippageBps} onChange={event => setSlippageBps(event.target.value)}><option value="50">0.5%</option><option value="100">1%</option><option value="200">2%</option><option value="300">3%</option></select></label></div><button className="retry-button" disabled={!anchorWallet || !client || !selected || !metrics?.isOpen || !amountValid || !maxSpendValid || Number(slippageBps) > 300 || markets.isFetching} onClick={() => void prepareQuote()}>{markets.isFetching ? "Refreshing markets…" : "Simulate exact quote"}</button>{quote && <div className="predict-quote"><span>Simulated {quote.action === "buy" ? "shares received" : "USDC received"}: <b>{quote.expectedOutput.toFixed(4)} {quote.action === "buy" ? quote.side.toUpperCase() : "mUSDC"}</b></span><span>PREDICT swap fee estimate: {usd(quote.feeUsdc)}</span><span>Minimum output at {quote.slippageBps} bps: {(quote.minimumOutputRaw / 1_000_000).toFixed(4)} {quote.action === "buy" ? quote.side.toUpperCase() : "mUSDC"}</span><span>Simulation quote expires in 15 seconds; market state is simulated again before wallet signing.</span><section className="predict-review-summary" aria-label="Transaction review before signing"><h3 className="panel-title">Review before signing</h3><div className="predict-metric-grid"><div><span>Market</span><b>{marketRows.find(row => row.publicKey.toBase58() === quote.market)?.account ? accountName(marketRows.find(row => row.publicKey.toBase58() === quote.market)!.account) : quote.market}</b></div><div><span>Trade</span><b>{quote.action === "buy" ? `Buy ${quote.side.toUpperCase()}` : `Sell ${quote.side.toUpperCase()}`}</b></div><div><span>{quote.action === "buy" ? "USDC input" : "Shares sold"}</span><b>{quote.action === "buy" ? usd(quote.amount) : `${quote.amount.toFixed(4)} ${quote.side.toUpperCase()}`}</b></div><div><span>USDC cap</span><b>{usd(limits.maxSpend)}</b></div><div><span>Slippage</span><b>{(quote.slippageBps / 100).toFixed(2)}%</b></div><div><span>Minimum output</span><b>{(quote.minimumOutputRaw / 1_000_000).toFixed(4)} {quote.action === "buy" ? quote.side.toUpperCase() : "mUSDC"}</b></div></div><p className="panel-note">{quoteCurrent ? `Quote expires in ${Math.max(0, Math.ceil((15_000 - (clockNow - quote.createdAt)) / 1_000))} seconds.` : "Quote expired or changed. Simulate a fresh quote before signing."}</p></section><button className="simulate-button" disabled={!canRelay || pending || !quoteCurrent || !metrics?.isOpen} onClick={() => void submitSwap()}>Review and sign Devnet {quote.action}</button></div>}</div>
    </section>}
    {(mode === "liquidity" || mode === "analytics") && <section className="panel predict-pool-panel"><div className="panel-head"><div><h2 className="panel-title">On-chain market state</h2><div className="panel-note">PREDICT PM-AMM account · {outcome} · refreshed every 30 seconds while this page is visible</div></div><button className="retry-button" onClick={() => void markets.refetch()} disabled={!client || markets.isFetching}>Refresh</button></div>
      {markets.isPending && <div className="empty-row">Waiting for a verified Devnet RPC and reading PREDICT market accounts…</div>}{markets.isError && <div className="empty-row source-badge error">PREDICT market read failed: {markets.error.message}</div>}{markets.data?.length === 0 && <div className="empty-row">No PREDICT markets were found on the configured Devnet program.</div>}
@@ -217,6 +228,6 @@ export function PredictPmAmmConsole({ mode }: { mode: Mode }) {
      </>}
    </section>}
    {notice && <div className={`predict-notice ${notice.kind}`}>{notice.text}{signature && <div><a href={solscanTxUrl(signature, "devnet")} target="_blank" rel="noreferrer">View confirmed Devnet transaction ↗</a></div>}</div>}
-   <section className="predict-risk-banner"><b>Risk controls active</b><span>Devnet cluster is genesis-verified. Mainnet is not used by this PREDICT integration. Per-action spend is capped at $100, swaps enforce a user-selected 0.5–3% minimum-output threshold, stale swap estimates expire, resolved/expired markets are suspended, and transaction relay requires the emergency stop to be off plus an explicit wallet signature.</span></section>
+   <section className="predict-risk-banner"><b>Risk controls active</b><span>Devnet cluster is genesis-verified. Mainnet is not used by this PREDICT integration. Per-action USDC input/proceeds are capped at $100, swaps enforce a user-selected 0.5–3% minimum-output threshold, stale swap estimates expire, resolved/expired markets are suspended, and transaction relay requires the emergency stop to be off plus an explicit wallet signature.</span></section>
  </main>;
 }

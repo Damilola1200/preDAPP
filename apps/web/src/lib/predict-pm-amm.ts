@@ -1,5 +1,5 @@
 import { expectedDailyLvr, i80f48ToNumber, poolValue, priceFromReserves } from '@pm-amm/sdk/math';
-import type { MarketAccount } from '@pm-amm/sdk';
+import type { MarketAccount, SwapDirection } from '@pm-amm/sdk';
 import { createAssociatedTokenAccountInstruction } from '@solana/spl-token';
 import type { PublicKey } from '@solana/web3.js';
 
@@ -48,6 +48,16 @@ export function predictMarketMetrics(account: MarketAccount, nowSecs = Math.floo
 }
 
 /** Calculate minOutput only from an unsigned transaction simulation result, never from model math. */
+export function predictSwapDirection(action: "buy" | "sell", side: "yes" | "no"): SwapDirection {
+  if (action === "buy") return side === "yes" ? "usdcToYes" : "usdcToNo";
+  return side === "yes" ? "yesToUsdc" : "noToUsdc";
+}
+
+export function isWithinPredictSwapCap(action: "buy" | "sell", amount: number, expectedOutput: number, cap: number) {
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100 || !Number.isFinite(expectedOutput) || expectedOutput <= 0 || !Number.isFinite(cap) || cap < 0.1 || cap > 100) return false;
+  return action === "buy" ? amount <= cap : expectedOutput <= cap;
+}
+
 export function minimumOutputFromSimulation(outputRaw: number, slippageBps: number) {
   if (!Number.isSafeInteger(outputRaw) || outputRaw <= 0 || !Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 300) return null;
   const minimum = Math.floor(outputRaw * (1 - slippageBps / 10_000));

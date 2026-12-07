@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MarketAccount } from "@pm-amm/sdk";
-import { minimumOutputFromSimulation, predictMarketMetrics, simulationAccountInstructions } from "./predict-pm-amm";
+import { isWithinPredictSwapCap, minimumOutputFromSimulation, predictMarketMetrics, predictSwapDirection, simulationAccountInstructions } from "./predict-pm-amm";
 import { Keypair } from "@solana/web3.js";
 
 it("creates missing outcome accounts with their own mints and avoids duplicates", () => {
@@ -34,6 +34,22 @@ function account(overrides: Partial<MarketAccount> = {}): MarketAccount {
  } as unknown as MarketAccount;
  return Object.assign(fixture, overrides);
 }
+
+describe("PREDICT trade directions", () => {
+ it("caps buy input and sell proceeds in USDC", () => {
+   expect(isWithinPredictSwapCap("buy", 10, 8, 10)).toBe(true);
+   expect(isWithinPredictSwapCap("buy", 10.01, 8, 10)).toBe(false);
+   expect(isWithinPredictSwapCap("sell", 80, 9.9, 10)).toBe(true);
+   expect(isWithinPredictSwapCap("sell", 80, 10.01, 10)).toBe(false);
+   expect(isWithinPredictSwapCap("sell", 0, 1, 10)).toBe(false);
+ });
+ it("maps buys and sells to the matching SDK swap directions", () => {
+   expect(predictSwapDirection("buy", "yes")).toBe("usdcToYes");
+   expect(predictSwapDirection("buy", "no")).toBe("usdcToNo");
+   expect(predictSwapDirection("sell", "yes")).toBe("yesToUsdc");
+   expect(predictSwapDirection("sell", "no")).toBe("noToUsdc");
+ });
+});
 
 describe("PREDICT pm-AMM analytics and quote guard", () => {
  it("rescales reserves to the current dynamic-liquidity state", () => {
