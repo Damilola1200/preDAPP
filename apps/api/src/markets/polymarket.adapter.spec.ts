@@ -40,3 +40,53 @@ describe('normalizePolymarketEvents', () => {
     expect(internals.bookCache.get('asset-live')).toMatchObject({ bid: 0.42, ask: 0.43 });
   });
 });
+
+describe('PolymarketAdapter upstream failure handling', () => {
+  it('retries failed HTTP responses and reports the final upstream status', async () => {
+    const adapter = new PolymarketAdapter();
+    const requestJson = (adapter as unknown as { requestJson: (url: string) => Promise<unknown> }).requestJson.bind(adapter);
+    const fetch = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 503 } as Response);
+    try {
+      await expect(requestJson('https://gamma-api.polymarket.com/events/keyset')).rejects.toThrow('Polymarket HTTP 503');
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('surfaces malformed event payloads as a snapshot error without inventing markets', async () => {
+    const adapter = new PolymarketAdapter();
+    const fetch = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [] }) } as Response);
+    const warn = jest.spyOn((adapter as unknown as { logger: { warn: (message: string) => void } }).logger, 'warn').mockImplementation();
+    try {
+      const snapshot = await adapter.list();
+      expect(snapshot.error).toBe('Polymarket response did not contain an events array.');
+      expect(snapshot.markets).toEqual([]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      fetch.mockRestore();
+      warn.mockRestore();
+      adapter.onModuleDestroy();
+    }
+  });
+
+  it('aborts timed-out requests and retries them three times', async () => {
+    jest.useFakeTimers();
+    const adapter = new PolymarketAdapter();
+    const requestJson = (adapter as unknown as { requestJson: (url: string) => Promise<unknown> }).requestJson.bind(adapter);
+    const fetch = jest.spyOn(global, 'fetch').mockImplementation((_input, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('Request aborted')), { once: true });
+    }));
+    try {
+      const result = requestJson('https://gamma-api.polymarket.com/events/keyset');
+      const rejection = expect(result).rejects.toThrow('Request aborted');
+      await jest.runAllTimersAsync();
+      await rejection;
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      fetch.mockRestore();
+      jest.useRealTimers();
+      adapter.onModuleDestroy();
+    }
+  });
+});

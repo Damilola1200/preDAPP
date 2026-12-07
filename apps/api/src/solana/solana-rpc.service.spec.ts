@@ -35,4 +35,27 @@ describe('SolanaRpcService', () => {
       fetch.mockRestore();
     }
   });
+
+  it('fails closed when the Devnet genesis hash does not match before relay', async () => {
+    const service = new SolanaRpcService(config({ SOLANA_NETWORK: 'devnet', SOLANA_RPC_URL: 'https://rpc.invalid', SOLANA_WS_URL: 'wss://rpc.invalid', SOLANA_DEVNET_TRANSACTIONS: true as unknown as string }));
+    const fetch = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, status: 200, json: async () => ({ result: 'wrong-genesis-hash' }) } as Response);
+    try {
+      await expect(service.proxy({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params: ['signed-payload'] })).rejects.toThrow('not verified as Solana Devnet');
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string).method).toBe('getGenesisHash');
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('maps RPC transport failures to a gateway error after bounded retries', async () => {
+    const service = new SolanaRpcService(config({ SOLANA_NETWORK: 'devnet', SOLANA_RPC_URL: 'https://rpc.invalid', SOLANA_WS_URL: 'wss://rpc.invalid' }));
+    const fetch = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('upstream unavailable'));
+    try {
+      await expect(service.proxy({ jsonrpc: '2.0', id: 1, method: 'getSlot' })).rejects.toThrow('Solana RPC request failed. Verify provider status and endpoint configuration.');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
 });

@@ -25,6 +25,7 @@ describe("PREDICT pm-AMM analytics and quote guard", () => {
  it("applies the capped minimum output to an exact simulation result", () => {
    expect(minimumOutputFromSimulation(1_000_000, 100)).toBe(990_000);
    expect(minimumOutputFromSimulation(1_000_000, 300)).toBe(970_000);
+   expect(minimumOutputFromSimulation(1_000_000, 301)).toBeNull();
  });
  it("fails closed for invalid simulation output, slippage, and expired markets", () => {
    expect(minimumOutputFromSimulation(0, 100)).toBeNull();
