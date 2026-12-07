@@ -1,5 +1,20 @@
 import { expectedDailyLvr, i80f48ToNumber, poolValue, priceFromReserves } from '@pm-amm/sdk/math';
 import type { MarketAccount } from '@pm-amm/sdk';
+import { createAssociatedTokenAccountInstruction } from '@solana/spl-token';
+import type { PublicKey } from '@solana/web3.js';
+
+export function simulationAccountInstructions(
+  payer: PublicKey,
+  accounts: { address: PublicKey; owner: PublicKey; mint: PublicKey; exists: boolean }[],
+) {
+  const planned = new Set<string>();
+  return accounts.flatMap(({ address, owner, mint, exists }) => {
+    const key = address.toBase58();
+    if (exists || planned.has(key)) return [];
+    planned.add(key);
+    return [createAssociatedTokenAccountInstruction(payer, address, owner, mint)];
+  });
+}
 
 export interface PredictMarketMetrics {
   priceYes: number | null;
