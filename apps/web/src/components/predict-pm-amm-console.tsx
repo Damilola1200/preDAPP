@@ -3,14 +3,14 @@ import { AnchorProvider } from "@anchor-lang/core";
 import { decodeName, i80f48ToNumber, PmAmmClient, solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
 import { PublicKey } from "@solana/web3.js";
 import { ComputeBudgetProgram, Transaction } from "@solana/web3.js";
-import { createAssociatedTokenAccountInstruction, getAssociatedTokenAddress } from "@solana/spl-token";
+import { getAssociatedTokenAddress } from "@solana/spl-token";
 import { PROTOCOL_DAO, SWAP_FEE_BPS, type SwapDirection } from "@pm-amm/sdk";
 import { useAnchorWallet, useConnection } from "@solana/wallet-adapter-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PREDICT_DEVNET_COLLATERAL_MINT, PREDICT_PROGRAM_ID } from "@/lib/predict-constants";
-import { minimumOutputFromSimulation, predictMarketMetrics } from "@/lib/predict-pm-amm";
+import { minimumOutputFromSimulation, predictMarketMetrics, simulationAccountInstructions } from "@/lib/predict-pm-amm";
 import { apiBaseUrl } from "@/lib/api-url";
 import { WalletConnectButton } from "@/components/wallet-connect-button";
 import { selectMarketById } from "@/lib/market-selection";
@@ -38,14 +38,12 @@ async function simulateBuyOutput(client: PmAmmClient, connection: ReturnType<typ
  const infos = await Promise.all(accounts.map(address => connection.getAccountInfo(address)));
  const preInfo = side === "yes" ? infos[1] : infos[2];
  const pre = preInfo ? tokenAmount(preInfo.data) : 0n;
- const plannedAtas = new Set<string>();
- const ataIxs = accounts.flatMap((address, index) => {
-   const key = address.toBase58();
-   if (infos[index] || plannedAtas.has(key)) return [];
-   plannedAtas.add(key);
-   const owner = index === 3 ? creator : index === 4 ? PROTOCOL_DAO : payer;
-   return [createAssociatedTokenAccountInstruction(payer, address, owner, collateralMint)];
- });
+ const ataIxs = simulationAccountInstructions(payer, accounts.map((address, index) => ({
+   address,
+   owner: index === 3 ? creator : index === 4 ? PROTOCOL_DAO : payer,
+   mint: index === 1 ? market.account.yesMint : index === 2 ? market.account.noMint : collateralMint,
+   exists: Boolean(infos[index]),
+ })));
  const direction: SwapDirection = side === "yes" ? "usdcToYes" : "usdcToNo";
  const swapIx = await client.ix.swap({ signer: payer, market: marketKey, direction, amountIn: amountRaw, minOutput: 0, creatorAuthority: creator, collateralMint });
  const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ataIxs, swapIx);

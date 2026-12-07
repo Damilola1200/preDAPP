@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 import type { MarketAccount } from "@pm-amm/sdk";
-import { minimumOutputFromSimulation, predictMarketMetrics } from "./predict-pm-amm";
+import { minimumOutputFromSimulation, predictMarketMetrics, simulationAccountInstructions } from "./predict-pm-amm";
+import { Keypair } from "@solana/web3.js";
+
+it("creates missing outcome accounts with their own mints and avoids duplicates", () => {
+ const payer = Keypair.generate().publicKey;
+ const collateral = Keypair.generate().publicKey;
+ const yes = Keypair.generate().publicKey;
+ const no = Keypair.generate().publicKey;
+ const collateralAta = Keypair.generate().publicKey;
+ const yesAta = Keypair.generate().publicKey;
+ const noAta = Keypair.generate().publicKey;
+ const instructions = simulationAccountInstructions(payer, [
+   { address: collateralAta, owner: payer, mint: collateral, exists: true },
+   { address: yesAta, owner: payer, mint: yes, exists: false },
+   { address: noAta, owner: payer, mint: no, exists: false },
+   { address: yesAta, owner: payer, mint: yes, exists: false },
+ ]);
+ expect(instructions).toHaveLength(2);
+ expect(instructions[0]?.keys[1]?.pubkey.equals(yesAta)).toBe(true);
+ expect(instructions[0]?.keys[3]?.pubkey.equals(yes)).toBe(true);
+ expect(instructions[1]?.keys[1]?.pubkey.equals(noAta)).toBe(true);
+ expect(instructions[1]?.keys[3]?.pubkey.equals(no)).toBe(true);
+});
 
 const scale = 2n ** 48n;
 const bn = (value: number | bigint) => ({ toNumber: () => Number(value), toString: () => String(value) });
