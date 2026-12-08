@@ -393,6 +393,50 @@ html[data-theme=dark] .trade-preview-footer { border-color:#304351; }
 @media(max-width:850px) { .trade-layout { grid-template-columns:1fr; } .trade-summary-column { display:grid; grid-template-columns:1fr 1fr; } }
 @media(max-width:560px) { .trade-intro { align-items:flex-start; flex-direction:column; } .trade-builder { padding:17px; } .trade-summary-column { display:flex; } .trade-market-snapshot { grid-template-columns:1fr 1fr; } .trade-preview-footer { align-items:flex-start; flex-direction:column; } }
 
+.predict-trading-panel { margin: 0 0 30px; }
+.predict-trading-panel .predict-control { margin-top: 16px; }
+.predict-swap-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr); gap:16px; align-items:start; margin:16px 0; }
+.predict-swap-form,.predict-trade-summary,.predict-confirmation,.predict-history { padding:20px; }
+.predict-swap-form { display:flex; flex-direction:column; gap:13px; }
+.predict-swap-form .trade-divider { margin:4px 0; }
+.predict-field { display:flex; flex-direction:column; gap:7px; color:#526574; font-size:11px; font-weight:700; }
+.predict-field select,.predict-field input { min-height:42px; padding:10px 12px; border:1px solid #dce5eb; border-radius:9px; background:var(--surface); color:var(--ink); font:inherit; }
+.predict-form-row .predict-field { flex:1; min-width:110px; }
+.predict-chain-liquidity { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:12px; border:1px solid #e2eaf0; border-radius:10px; background:#f8fafb; }
+.predict-chain-liquidity div { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.predict-chain-liquidity span { color:#8997a2; font-size:9px; }
+.predict-chain-liquidity b { color:#314757; font-size:11px; overflow-wrap:anywhere; }
+.predict-quote-action { width:100%; }
+.predict-trade-summary h3 { margin:0 0 12px; color:#1b3040; font-size:17px; }
+.predict-trade-summary .trade-summary-callout { margin-top:16px; }
+.predict-trade-notice { margin:0; padding:11px 12px; border-radius:9px; background:#f0f7f6; color:#526d68; font-size:11px; line-height:1.55; }
+.predict-confirmation,.predict-history { margin:16px 0; }
+.predict-confirmation .panel-head,.predict-history .panel-head { display:flex; justify-content:space-between; gap:14px; align-items:flex-start; padding:0 0 16px; }
+.predict-confirmation-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0 0 14px; }
+.predict-confirmation-grid>div { min-width:0; padding:12px; border:1px solid #e5ecef; border-radius:9px; }
+.predict-confirmation-grid dt { color:#83919c; font-size:10px; }
+.predict-confirmation-grid dd { margin:6px 0 0; color:#263b4b; font-size:12px; font-weight:700; line-height:1.5; overflow-wrap:anywhere; }
+.predict-confirmation-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.predict-confirmation-actions .simulate-button { min-width:210px; }
+.predict-receipt { margin:16px 0; padding:20px; }
+.predict-receipt.confirmed { border-color:#b6dfcf; }
+.predict-receipt.failed { border-color:#efc6bf; }
+.predict-receipt-signature { display:flex; flex-direction:column; gap:7px; margin:0 0 15px; padding:12px; border:1px solid #e5ecef; border-radius:9px; }
+.predict-receipt-signature span { color:#83919c; font-size:10px; }
+.predict-receipt-signature code { color:#263b4b; font-size:11px; overflow-wrap:anywhere; }
+.predict-receipt-signature a,.predict-history-row>a { color:#087f70; font-size:11px; font-weight:700; text-decoration:underline; text-underline-offset:2px; }
+.predict-history-list { display:flex; flex-direction:column; }
+.predict-history-row { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto; align-items:center; gap:14px; padding:13px 0; border-top:1px solid var(--line); }
+.predict-history-row>div { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.predict-history-row b { color:#263b4b; font-size:11px; }
+.predict-history-row span,.predict-history-row small { color:#83919c; font-size:10px; line-height:1.45; overflow-wrap:anywhere; }
+html[data-theme=dark] .predict-field select,html[data-theme=dark] .predict-field input { border-color:#304351; background:#142432; color:#dce6ed; }
+html[data-theme=dark] .predict-chain-liquidity,html[data-theme=dark] .predict-trade-notice { border-color:#304351; background:#142432; color:#bac8d1; }
+html[data-theme=dark] .predict-chain-liquidity b,html[data-theme=dark] .predict-trade-summary h3,html[data-theme=dark] .predict-confirmation-grid dd,html[data-theme=dark] .predict-receipt-signature code,html[data-theme=dark] .predict-history-row b { color:#e2ebf1; }
+html[data-theme=dark] .predict-confirmation-grid>div,html[data-theme=dark] .predict-receipt-signature { border-color:#304351; }
+@media(max-width:850px) { .predict-swap-grid { grid-template-columns:1fr; } .predict-confirmation-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .predict-swap-form,.predict-trade-summary,.predict-confirmation,.predict-history,.predict-receipt { padding:15px; } .predict-confirmation-grid { grid-template-columns:1fr; } .predict-history-row { grid-template-columns:1fr; align-items:flex-start; } .predict-confirmation-actions { flex-direction:column-reverse; } .predict-confirmation-actions button { width:100%; } }
+
 
 /* Keep application navigation fixed while the active page scrolls independently. */
 @media (min-width: 651px) {

@@ -6,6 +6,7 @@ import { PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { useQuery } from "@tanstack/react-query";
 import { SolanaRpcStatus } from "@/components/solana-rpc-status";
+import { PredictVerifiedTradeHistory } from "@/components/predict-trading-panel";
 import { WalletConnectButton } from "@/components/wallet-connect-button";
 import { PREDICT_DEVNET_COLLATERAL_MINT, PREDICT_PROGRAM_ID } from "@/lib/predict-constants";
 import { predictMarketMetrics } from "@/lib/predict-pm-amm";
@@ -181,7 +182,7 @@ export function PortfolioPage() {
      </article>)}</div>}
   </section>
   <section className="portfolio-grid portfolio-report-grid">
-   <section className="panel portfolio-panel" aria-labelledby="history-heading"><div className="panel-head"><div><h2 id="history-heading" className="panel-title">Transaction history</h2><div className="panel-note">Confirmed signatures only</div></div></div><div className="empty-row">{unavailable} — an indexer is needed to attribute past wallet transactions to PREDICT positions. No signatures are fabricated or inferred.</div></section>
+   <PredictVerifiedTradeHistory owner={publicKey} networkReady={networkReady} />
    <section className="panel portfolio-panel" aria-labelledby="unsupported-heading"><div className="panel-head"><div><h2 id="unsupported-heading" className="panel-title">Unsupported venues</h2><div className="panel-note">Separate chain, separate account</div></div><span className="source-badge mock">NOT SUPPORTED</span></div><div className="empty-row">Polymarket positions are not available from this Solana wallet. Polymarket runs on a different chain and is not connected to this portfolio.</div></section>
   </section>
   <section className="panel portfolio-panel"><div className="panel-head"><div><h2 className="panel-title">Solana RPC status</h2><div className="panel-note">Provider URLs remain server-side</div></div></div><div className="rpc-status-wrap"><SolanaRpcStatus /></div></section>
