@@ -37,6 +37,9 @@ export function buildOpportunityReport(leftMarkets: AggregatedMarket[], rightMar
     ...sourceProblems('predict', sources, now),
   ];
   const candidates: OpportunityCandidate[] = [];
+  // Informational only: Yes-probabilities side by side. Not verified equivalent, not executable, not arbitrage.
+  const yesProbability = (market: AggregatedMarket) => market.outcomes.find(outcome => outcome.name.toLowerCase() === 'yes')?.probability ?? null;
+  const comparisons: { left: { venue: string; marketId: string; question: string; probability: number | null }; right: { venue: string; marketId: string; question: string; probability: number | null }; classification: MarketMatch['classification']; confidence: number; probabilityGap: number | null; executable: false; note: string }[] = [];
   for (const left of leftMarkets) for (const right of rightMarkets) {
     if (left.venue === right.venue) continue;
     const match = compareMarkets(left, right);
@@ -44,6 +47,10 @@ export function buildOpportunityReport(leftMarkets: AggregatedMarket[], rightMar
     const matchReasons = match.classification === 'similar-but-different' ? match.reasons : ['Automated classification only; equivalence is not reviewed or verified.'];
     const reasons = [...availabilityReasons, ...matchReasons];
     if (!left.active || left.closed || !right.active || right.closed) reasons.push('At least one market is inactive or closed.');
+    {
+      const leftYes = yesProbability(left); const rightYes = yesProbability(right);
+      comparisons.push({ left: { venue: left.venueName, marketId: left.id, question: left.question, probability: leftYes }, right: { venue: right.venueName, marketId: right.id, question: right.question, probability: rightYes }, classification: match.classification, confidence: match.confidence, probabilityGap: leftYes === null || rightYes === null ? null : Math.abs(leftYes - rightYes), executable: false, note: 'Unreviewed lookalike. Devnet test assets are not comparable to real-money markets.' });
+    }
     candidates.push({
       left: { venue: left.venueName, marketId: left.id, question: left.question, probability: null, liquidity: null },
       right: { venue: right.venueName, marketId: right.id, question: right.question, probability: null, liquidity: null },
@@ -54,6 +61,7 @@ export function buildOpportunityReport(leftMarkets: AggregatedMarket[], rightMar
     generatedAt: new Date(now).toISOString(),
     opportunities: [] as OpportunityCandidate[],
     suppressed: candidates.slice(0, 100),
+    comparisons: comparisons.slice(0, 100),
     counts: { statistical: 0, potentialExecutable: 0, verifiedExecutable: 0, suppressed: candidates.length },
     executableOpportunitiesEnabled: false,
     availabilityReasons,

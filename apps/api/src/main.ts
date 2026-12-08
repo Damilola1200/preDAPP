@@ -9,7 +9,10 @@ async function bootstrap() {
  const app = await NestFactory.create(AppModule, { bufferLogs: true });
  app.useLogger(['error', 'warn', 'log']);
  app.use(helmet());
- app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });
+ // app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });
+ // WEB_ORIGIN may now be a comma-separated list (e.g. apex + www + preview URL); trailing slashes are ignored.
+ const allowedOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean);
+ app.enableCors({ origin: allowedOrigins, credentials: true });
  app.setGlobalPrefix('api/v1');
  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
  const swagger = new DocumentBuilder().setTitle('Market Aggregator API').setDescription('Foundation API. No venue trading endpoints are configured.').setVersion('1.0').build();
