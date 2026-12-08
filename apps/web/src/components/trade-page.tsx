@@ -42,8 +42,8 @@ export function TradePage() {
  const applyPreset = (value: string) => { setTradeAmount(value); resetQuote(); };
 
  return <main className="main trade-experience">
-   <div className="trade-intro"><div><p className="eyebrow">NORTHSTAR · TRADE DESK</p><h1 className="title">Plan a trade</h1><p className="sub">Compare read-only Polymarket order-book planning with the separate PREDICT Devnet integration below.</p></div><span className="trade-mode-pill"><span /> Read-only · Simulation only</span></div>
-   <section className="trade-system-intro" aria-labelledby="polymarket-heading"><div><p className="eyebrow">SYSTEM A · POLYMARKET</p><h2 id="polymarket-heading">Order-book data &amp; read-only execution planning</h2></div><span className="source-badge mock">NO ORDER SUBMISSION</span></section>
+   <div className="trade-intro"><div><p className="eyebrow">NORTHSTAR · TRADE DESK</p><h1 className="title">Plan a trade</h1><p className="sub">Compare read-only Polymarket order-book planning with the separate PREDICT Devnet integration below.</p></div><span className="trade-mode-pill"><span /> PREDICT Devnet · Wallet-signed</span></div>
+   <section className="trade-system-intro" aria-labelledby="polymarket-heading"><div><p className="eyebrow">SYSTEM A · POLYMARKET</p><h2 id="polymarket-heading">Public order-book data · execution unsupported</h2></div><span className="source-badge mock">TRADING UNSUPPORTED</span></section>
    <div className="trade-warning"><b>Read-only · Simulation only</b><span>Northstar estimates fills from public Polymarket order-book data. It cannot place or cancel Polymarket orders, and no wallet signature or real-money trade occurs in this flow.</span></div>
    <div className="trade-layout">
      <section className="panel trade-builder">

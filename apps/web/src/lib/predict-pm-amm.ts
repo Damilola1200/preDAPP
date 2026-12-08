@@ -1,6 +1,6 @@
 import { expectedDailyLvr, i80f48ToNumber, poolValue, priceFromReserves } from '@pm-amm/sdk/math';
 import type { MarketAccount } from '@pm-amm/sdk';
-import { createAssociatedTokenAccountInstruction } from '@solana/spl-token';
+import { createAssociatedTokenAccountIdempotentInstruction } from '@solana/spl-token';
 import type { PublicKey } from '@solana/web3.js';
 
 export function simulationAccountInstructions(
@@ -12,7 +12,7 @@ export function simulationAccountInstructions(
     const key = address.toBase58();
     if (exists || planned.has(key)) return [];
     planned.add(key);
-    return [createAssociatedTokenAccountInstruction(payer, address, owner, mint)];
+    return [createAssociatedTokenAccountIdempotentInstruction(payer, address, owner, mint)];
   });
 }
 
